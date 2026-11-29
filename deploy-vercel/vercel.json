@@ -1,0 +1,1 @@
+{"buildCommand":"sh fetch.sh","outputDirectory":"public","installCommand":"echo skip","framework":null}

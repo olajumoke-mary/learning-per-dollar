@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning per Dollar</title>
+<meta name="description" content="See how much real learning every country gets for the money it spends on primary schools.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23184f95'/%3E%3Cpath d='M8 22l6-6 4 4 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<script src="data.js"></script>
+<style>
+:root{
+  --page:#f4f4f1; --surface:#fcfcfb; --card:#ffffff;
+  --ink:#0b0b0b; --ink-2:#52514e; --muted:#898781;
+  --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,.10);
+  --brand:#184f95; --brand-soft:#e8f0fb;
+  --up:#2a78d6;      /* more learning than its money predicts */
+  --mid:#b9b7af;     /* as expected */
+  --down:#e34948;    /* less learning than its money predicts */
+  --learn:#1c5cab; --waste:#e34948;
+  --a:#2a78d6; --b:#eb6834;   /* compare: country A / country B */
+  --r:14px; --r-sm:10px;
+  --shadow:0 1px 2px rgba(11,11,11,.04),0 4px 16px rgba(11,11,11,.04);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+a{color:var(--brand)}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- App bar ---------- */
+.appbar{position:sticky;top:0;z-index:20;background:rgba(252,252,251,.92);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--border)}
+.appbar-in{max-width:1240px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);white-space:nowrap}
+.brand b{font-size:16px;letter-spacing:-.2px}
+.brand small{display:block;color:var(--muted);font-size:11.5px;line-height:1.1}
+.tabs{display:flex;gap:2px;background:#eeede8;border-radius:999px;padding:3px}
+.tab{border:0;background:transparent;padding:7px 14px;border-radius:999px;cursor:pointer;color:var(--ink-2);font-size:14px;font-weight:500;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(11,11,11,.12)}
+.search{margin-left:auto;position:relative}
+.search input{width:250px;padding:9px 12px 9px 34px;border:1px solid var(--border);border-radius:999px;background:var(--card);outline:none}
+.search input:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.results{position:absolute;right:0;top:calc(100% + 6px);width:300px;background:var(--card);border:1px solid var(--border);border-radius:var(--r-sm);box-shadow:var(--shadow);max-height:320px;overflow:auto;display:none}
+.results button{display:flex;justify-content:space-between;width:100%;text-align:left;border:0;background:none;padding:9px 12px;cursor:pointer}
+.results button:hover,.results button.on{background:var(--brand-soft)}
+.results small{color:var(--muted);font-size:12px;text-align:right;max-width:150px;margin-left:10px}
+
+/* ---------- Layout ---------- */
+main{max-width:1240px;margin:0 auto;padding:22px 20px 56px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);padding:20px}
+.row{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:1fr 1fr}
+.main-side{grid-template-columns:minmax(0,1fr) 320px}
+.mt{margin-top:16px}
+h1{font-size:26px;letter-spacing:-.4px;line-height:1.2;margin:0}
+h2{font-size:18px;letter-spacing:-.2px;margin:0}
+h3{font-size:15px;margin:0}
+.lede{color:var(--ink-2);margin:6px 0 0;max-width:720px}
+.hint{color:var(--muted);font-size:13px;margin:4px 0 0}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+
+/* KPI tiles */
+.kpi{padding:16px 18px}
+.kpi .v{font-size:30px;font-weight:650;letter-spacing:-.8px;line-height:1.1}
+.kpi .l{color:var(--ink-2);font-size:13px;margin-top:4px}
+
+/* Segmented control */
+.seg{display:inline-flex;background:#eeede8;border-radius:var(--r-sm);padding:3px}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--ink-2)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(11,11,11,.12)}
+
+/* Legend */
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* Status pill: icon + label, never colour alone */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill.up{background:#e3eefb;color:#184f95}
+.pill.mid{background:#efeee9;color:#52514e}
+.pill.down{background:#fdeaea;color:#a32626}
+.pill.est{background:#efeee9;color:#52514e;font-weight:500}
+.ico{display:inline-block;width:10px;height:10px;border-radius:2px}
+.ico.up{background:var(--up)}.ico.mid{background:var(--mid)}.ico.down{background:var(--down)}
+
+/* Quick start */
+.steps{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:12px}
+.steps li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.steps .n{width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-weight:700;display:grid;place-items:center;font-size:13px}
+.steps p{margin:2px 0 0;color:var(--ink-2);font-size:13.5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{border:1px solid var(--border);background:var(--card);padding:6px 12px;border-radius:999px;cursor:pointer;font-size:13.5px}
+.chip:hover{border-color:var(--brand);color:var(--brand)}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+#map{height:470px}
+#scatter{height:430px}
+
+/* Country view */
+.c-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.c-meta{color:var(--muted);font-size:13.5px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px}
+.stat .v{font-size:24px;font-weight:650;letter-spacing:-.5px}
+.stat .l{color:var(--ink-2);font-size:12.5px;line-height:1.35;margin-top:2px}
+.meter{display:flex;height:36px;border-radius:8px;overflow:hidden;gap:2px;margin:10px 0 6px}
+.meter div{display:flex;align-items:center;padding:0 12px;color:#fff;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden}
+.gauge{position:relative;height:46px;margin:12px 6px 0}
+.gauge .track{position:absolute;left:0;right:0;top:14px;height:8px;border-radius:99px;background:linear-gradient(90deg,#f6c9c8 0%,#efeee9 38%,#efeee9 62%,#c5dbf5 100%)}
+.gauge .zero{position:absolute;left:50%;top:6px;width:2px;height:24px;background:var(--axis)}
+.gauge .dot{position:absolute;top:8px;width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--border),0 2px 6px rgba(0,0,0,.2);transform:translateX(-50%)}
+.gauge .ticks{position:absolute;left:0;right:0;top:32px;display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.twin{background:var(--brand-soft);border:1px solid #cfe0f6;border-radius:var(--r);padding:18px}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.vs > div{background:var(--card);border-radius:var(--r-sm);padding:12px;border:1px solid var(--border)}
+.vs .who{font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.vs .big{font-size:20px;font-weight:650;letter-spacing:-.3px}
+input[type=range]{width:100%;accent-color:var(--brand);margin:10px 0 2px}
+.out{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:8px}
+.out > div{background:var(--card);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px}
+.out .v{font-size:21px;font-weight:650;color:var(--brand);letter-spacing:-.3px}
+.out .l{font-size:12.5px;color:var(--ink-2);line-height:1.35}
+.act{border:1px solid var(--border);border-radius:var(--r-sm);padding:16px;background:var(--card)}
+.act .tag{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--brand)}
+.act h3{margin:4px 0 6px}
+.act p{margin:0;color:var(--ink-2);font-size:13.5px}
+.btn{border:1px solid var(--border);background:var(--card);padding:8px 14px;border-radius:var(--r-sm);cursor:pointer;font-weight:500;font-size:14px}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+select.sel{padding:8px 12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--card);max-width:100%}
+
+/* Compare */
+.cmp-pick{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}
+.cmp-row{display:grid;grid-template-columns:200px 1fr;gap:16px;padding:14px 0;border-top:1px solid var(--grid)}
+.cmp-row:first-child{border-top:0}
+.cmp-row .lab b{display:block;font-size:14px}
+.cmp-row .lab small{color:var(--muted);font-size:12.5px}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:center}
+.bar .t{height:14px;background:#efeee9;border-radius:4px;overflow:hidden}
+.bar .t i{display:block;height:100%;border-radius:4px}
+.bar .val{font-weight:600;text-align:right;font-size:14px}
+.key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+
+/* Rankings */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.filters input{padding:8px 12px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--card);min-width:200px}
+.tbl-wrap{overflow:auto;margin-top:12px;border:1px solid var(--border);border-radius:var(--r-sm)}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--card)}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface);font-size:12.5px;color:var(--ink-2);font-weight:600;cursor:pointer;user-select:none}
+th.r,td.r{text-align:right}
+th .ar{color:var(--muted);margin-left:4px}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--brand-soft)}
+.delta{display:inline-flex;align-items:center;gap:6px}
+
+/* Method */
+.method dl{display:grid;grid-template-columns:180px 1fr;gap:10px 20px;margin:12px 0 0}
+.method dt{font-weight:600}
+.method dd{margin:0;color:var(--ink-2)}
+footer{max-width:1240px;margin:0 auto;padding:0 20px 36px;color:var(--muted);font-size:12.5px}
+
+@media (max-width:1000px){
+  .appbar-in{flex-wrap:wrap}.search{margin-left:0;flex:1}.search input{width:100%}
+  .tabs{order:3;width:100%;overflow:auto}
+  .main-side,.g2{grid-template-columns:1fr}.g4{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}
+  .cmp-row{grid-template-columns:1fr}
+}
+@media (max-width:560px){.search{order:2;flex-basis:100%}.brand small{display:none}.g4{grid-template-columns:1fr 1fr}.kpi .v{font-size:24px}.stat .v{font-size:20px}h1{font-size:22px}.out,.vs{grid-template-columns:1fr}#map{height:300px}#scatter{height:360px}.cmp-pick{grid-template-columns:1fr}.method dl{grid-template-columns:1fr}}
+@media print{
+  .appbar,.no-print,footer{display:none!important}
+  .view{display:none!important}#v-country{display:block!important}
+  body{background:#fff}.card{box-shadow:none}
+}
+</style>
+</head>
+<body>
+
+<div class="appbar">
+  <div class="appbar-in">
+    <a class="brand" href="#overview" aria-label="Learning per Dollar home">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#184f95"/><path d="M8 22l6-6 4 4 7-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b>Learning per Dollar</b><small>Is school money turning into learning?</small></span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" data-view="overview">Overview</button>
+      <button class="tab" role="tab" data-view="country">Country</button>
+      <button class="tab" role="tab" data-view="compare">Compare</button>
+      <button class="tab" role="tab" data-view="rankings">Rankings</button>
+      <button class="tab" role="tab" data-view="method">How it works</button>
+    </nav>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Find a country…" autocomplete="off" aria-label="Find a country">
+      <div class="results" id="qres" role="listbox"></div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <!-- ================= OVERVIEW ================= -->
+  <section class="view" id="v-overview">
+    <div class="head">
+      <div>
+        <h1>Same money. Very different learning.</h1>
+        <p class="lede">We compare what <b class="num" data-s="countries"></b> countries spend on each primary-school child with how much those children actually learn. Countries that get more learning for their money are the ones to copy.</p>
+      </div>
+    </div>
+
+    <div class="row g4">
+      <div class="card kpi"><div class="v num" data-s="money"></div><div class="l">of primary-school funding a year pays for school time that doesn't turn into learning</div></div>
+      <div class="card kpi"><div class="v num" data-s="readers"></div><div class="l">more children could read if their country matched a similar-spending "twin"</div></div>
+      <div class="card kpi"><div class="v num" data-s="smart"></div><div class="l">countries get <b>more</b> learning than their money predicts</div></div>
+      <div class="card kpi"><div class="v num" data-s="less"></div><div class="l">countries get <b>less</b> learning than their money predicts</div></div>
+    </div>
+
+    <div class="row main-side mt">
+      <div class="card">
+        <div class="head" style="margin-bottom:6px">
+          <div><h2>Who gets learning for their money?</h2><p class="hint">Hover for details · click a country to open its report</p></div>
+          <div class="seg" role="group" aria-label="Colour the map by">
+            <button data-mode="value" aria-pressed="true">Value for money</button>
+            <button data-mode="waste" aria-pressed="false">School time wasted</button>
+          </div>
+        </div>
+        <div class="legend" id="map-legend"></div>
+        <div id="map"></div>
+      </div>
+      <aside class="card">
+        <h2>How to use this</h2>
+        <ol class="steps">
+          <li><span class="n">1</span><div><h3>Pick a country</h3><p>Click the map, use the search box, or try one below.</p></div></li>
+          <li><span class="n">2</span><div><h3>See if its money works</h3><p>Compare its learning with what countries spending the same usually get.</p></div></li>
+          <li><span class="n">3</span><div><h3>Find who to copy</h3><p>We match it with a "twin" that spends the same but teaches more, then show what that's worth.</p></div></li>
+        </ol>
+        <div class="chips" id="try"></div>
+        <hr style="border:0;border-top:1px solid var(--grid);margin:18px 0">
+        <h3>Biggest surprise</h3>
+        <p class="hint" style="font-size:13.5px;color:var(--ink-2)" id="surprise"></p>
+      </aside>
+    </div>
+
+    <div class="card mt">
+      <div class="head" style="margin-bottom:6px">
+        <div><h2>Spending vs real learning</h2><p class="hint">Each dot is a country. The dotted line is what that money normally buys. Above the line = more learning for the money.</p></div>
+        <div class="chips" id="region-chips" style="margin:0"></div>
+      </div>
+      <div class="legend" id="sc-legend"></div>
+      <div id="scatter"></div>
+    </div>
+  </section>
+
+  <!-- ================= COUNTRY ================= -->
+  <section class="view" id="v-country">
+    <div class="card" id="c-body"></div>
+  </section>
+
+  <!-- ================= COMPARE ================= -->
+  <section class="view" id="v-compare">
+    <div class="head"><div><h1>Compare two countries</h1><p class="lede">Put any two countries side by side. Tip: start with a country and its twin.</p></div></div>
+    <div class="card">
+      <div class="cmp-pick">
+        <label><span class="hint" style="display:block;margin:0 0 4px"><span class="key" style="background:var(--a)"></span>Country A</span><select class="sel" id="cmpA" style="width:100%"></select></label>
+        <button class="btn" id="swap" title="Swap" aria-label="Swap countries" style="margin-top:18px">⇄</button>
+        <label><span class="hint" style="display:block;margin:0 0 4px"><span class="key" style="background:var(--b)"></span>Country B</span><select class="sel" id="cmpB" style="width:100%"></select></label>
+      </div>
+      <p id="cmp-say" style="margin:16px 0 4px;font-size:15.5px"></p>
+      <div id="cmp-rows" class="mt"></div>
+    </div>
+  </section>
+
+  <!-- ================= RANKINGS ================= -->
+  <section class="view" id="v-rankings">
+    <div class="head"><div><h1>Rankings</h1><p class="lede">All countries. Click a column to sort, or a row to open the country.</p></div></div>
+    <div class="card">
+      <div class="filters">
+        <input id="r-q" type="search" placeholder="Filter by name…" aria-label="Filter by name">
+        <select class="sel" id="r-region" aria-label="Region"><option value="">All regions</option></select>
+        <select class="sel" id="r-income" aria-label="Income group"><option value="">All income groups</option></select>
+        <div class="seg" role="group" aria-label="Status filter" id="r-status">
+          <button data-st="" aria-pressed="true">All</button>
+          <button data-st="Smart spender" aria-pressed="false">More for the money</button>
+          <button data-st="Getting less for its money" aria-pressed="false">Less for the money</button>
+        </div>
+        <span class="hint" id="r-count" style="margin:0 0 0 auto"></span>
+      </div>
+      <div class="tbl-wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- ================= METHOD ================= -->
+  <section class="view method" id="v-method">
+    <div class="head"><div><h1>How it works</h1><p class="lede">Free, public data. Simple maths. Every number can be checked in our notebook and code.</p></div></div>
+    <div class="row g3">
+      <div class="card"><h2>1 · Money</h2><p class="hint" style="font-size:14px;color:var(--ink-2)">Government funding per primary student (UNESCO), in dollars adjusted for local prices.</p></div>
+      <div class="card"><h2>2 · Learning</h2><p class="hint" style="font-size:14px;color:var(--ink-2)">Years of <i>real</i> learning a child gets (World Bank): school years adjusted for how much children actually learn.</p></div>
+      <div class="card"><h2>3 · Compare</h2><p class="hint" style="font-size:14px;color:var(--ink-2)">We draw what money normally buys, then see who is above or below, and who each country should copy.</p></div>
+    </div>
+    <div class="card mt">
+      <h2>Details</h2>
+      <dl>
+        <dt>Money</dt><dd>Initial government funding per primary student, constant PPP$ (UNESCO Institute for Statistics, Nov 2026 release), averaged over 2014–2020 to match the learning data; nearest reported years if missing. Values below 3% of GDP per capita are treated as reporting errors. <span data-s="est"></span> countries that never reported it (e.g. Nigeria) get an estimate — total education budget × typical primary share (<span data-s="share"></span>) ÷ primary pupils — marked "spending estimated" and not used to draw the line or as twins.</dd>
+        <dt>Learning</dt><dd>Learning-Adjusted Years of School and Expected Years of School, World Bank Human Capital Index 2020. Learning poverty (share of 10-year-olds who can't read a simple text), World Bank, latest year.</dd>
+        <dt>What money normally buys</dt><dd>Years of real learning = <span data-s="a"></span> + <span data-s="b"></span> × ln(spending per student), fitted on countries with reported data (R² = <span data-s="r2"></span>). Countries 1+ year above the line get <b>more for their money</b>; 1+ year below get <b>less</b>.</dd>
+        <dt>Waste meter</dt><dd>1 − (years of real learning ÷ years in school): the share of school time that doesn't turn into learning. Money not turning into learning = latest funding per student × primary pupils × that share.</dd>
+        <dt>Twin</dt><dd>The country (2 million+ people) spending about the same per child (−25% to +33%) whose children learn the most. Children who could read = (own − twin's learning poverty) × primary pupils, where both are known.</dd>
+        <dt>What to do</dt><dd>Global Education Evidence Advisory Panel, “Smart Buys” (World Bank, UNICEF, FCDO, USAID, 2023), which reviewed 550+ rigorous evaluations.</dd>
+        <dt>Limits</dt><dd>Learning data is the 2020 Human Capital Index, the latest global edition; spending is matched to those years. This shows <i>where</i> money works; the Smart Buys evidence shows <i>what</i> to change.</dd>
+      </dl>
+    </div>
+  </section>
+</main>
+<footer>Data: UNESCO Institute for Statistics · World Bank Open Data &amp; Human Capital Index 2020 · GEEAP Smart Buys 2023. Built for the 10Alytics Global Hackathon 2026 · Education · SDG 4 &amp; SDG 12.</footer>
+
+<script>
+const D = window.LPD_DATA, S = window.LPD_SUMMARY;
+const byIso = Object.fromEntries(D.map(d => [d.iso, d]));
+const byName = D.slice().sort((a, b) => a.name.localeCompare(b.name));
+const ST = {
+  "Smart spender": {cls:"up", label:"More learning for its money", short:"More for the money", color:"#2a78d6", z:2},
+  "As expected": {cls:"mid", label:"As expected for its money", short:"As expected", color:"#b9b7af", z:1},
+  "Getting less for its money": {cls:"down", label:"Less learning for its money", short:"Less for the money", color:"#e34948", z:0}
+};
+const FONT = {family:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', color:"#52514e", size:12};
+
+// ---------- formatting ----------
+const money = v => v >= 1e12 ? "$" + (v/1e12).toFixed(2) + "T" : v >= 1e9 ? "$" + (v/1e9).toFixed(v >= 1e11 ? 0 : 1) + "bn" : v >= 1e6 ? "$" + (v/1e6).toFixed(1) + "m" : "$" + Math.round(v).toLocaleString();
+const people = v => v >= 1e6 ? (v/1e6).toFixed(1) + "m" : v >= 1e3 ? Math.round(v/1e3).toLocaleString() + "k" : Math.round(v).toLocaleString();
+const usd = v => "$" + Math.round(v).toLocaleString();
+const y1 = v => (+v).toFixed(1);
+const pill = d => `<span class="pill ${ST[d.status].cls}"><i class="ico ${ST[d.status].cls}"></i>${ST[d.status].label}</span>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ---------- summary numbers ----------
+const SV = {countries:S.countries, money:money(S.total_money_not_learning), readers:people(S.total_extra_readers) + "",
+  smart:S.smart, less:S.less, est:S.estimated_countries, share:Math.round(S.primary_share_used_for_estimates*100)+"%", a:S.intercept, b:S.slope, r2:S.r2};
+document.querySelectorAll("[data-s]").forEach(el => el.textContent = SV[el.dataset.s]);
+
+// ---------- router ----------
+const views = ["overview","country","compare","rankings","method"];
+let built = {};
+function go(hash){ if (location.hash !== hash) location.hash = hash; else route(); }
+function route(){
+  const [v, arg, arg2] = (location.hash.slice(1) || "overview").split("/");
+  const view = views.includes(v) ? v : "overview";
+  document.querySelectorAll(".view").forEach(s => s.classList.toggle("on", s.id === "v-" + view));
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.view === view));
+  if (view === "overview") buildOverview();
+  if (view === "country") renderCountry(byIso[arg] ? arg : state.country);
+  if (view === "compare") renderCompare(byIso[arg] ? arg : null, byIso[arg2] ? arg2 : null);
+  if (view === "rankings") buildRankings();
+  window.scrollTo({top:0});
+  if (view === "overview") setTimeout(() => { ["map","scatter"].forEach(id => { const el = document.getElementById(id); if (el && el.data) Plotly.Plots.resize(el); }); }, 30);
+}
+const state = {country:"IDN", mapMode:"value", region:""};
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+  const v = t.dataset.view; go("#" + (v === "country" ? "country/" + state.country : v));
+}));
+window.addEventListener("hashchange", route);
+
+// ---------- search ----------
+const q = document.getElementById("q"), qres = document.getElementById("qres");
+let qIdx = 0, qList = [];
+function showResults(){
+  const s = q.value.trim().toLowerCase();
+  qList = s ? byName.filter(d => d.name.toLowerCase().includes(s) || d.iso.toLowerCase() === s)
+    .sort((a, b) => (b.name.toLowerCase().startsWith(s) - a.name.toLowerCase().startsWith(s)) || a.name.localeCompare(b.name)).slice(0, 8) : [];
+  qIdx = 0;
+  qres.innerHTML = qList.map((d, i) => `<button role="option" class="${i===0?"on":""}" data-iso="${d.iso}"><span>${esc(d.name)}</span><small>${esc(d.region)}</small></button>`).join("") || (s ? `<div style="padding:10px 12px" class="hint">No match</div>` : "");
+  qres.style.display = s ? "block" : "none";
+}
+function pick(iso){ q.value = ""; qres.style.display = "none"; q.blur(); go("#country/" + iso); }
+q.addEventListener("input", showResults);
+q.addEventListener("keydown", e => {
+  if (!qList.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); qIdx = (qIdx + (e.key === "ArrowDown" ? 1 : qList.length - 1)) % qList.length; [...qres.children].forEach((b, i) => b.classList.toggle("on", i === qIdx)); }
+  if (e.key === "Enter") pick(qList[qIdx].iso);
+  if (e.key === "Escape") { q.value = ""; showResults(); }
+});
+qres.addEventListener("mousedown", e => { const b = e.target.closest("button"); if (b) pick(b.dataset.iso); });
+q.addEventListener("blur", () => setTimeout(() => qres.style.display = "none", 150));
+
+// ---------- overview ----------
+function hoverText(d){
+  return `<b>${esc(d.name)}</b>${d.estimated ? " <i>(spending estimated)</i>" : ""}<br>` +
+    `${ST[d.status].label}<br>Spends ${usd(d.spend)} per primary child<br>` +
+    `${y1(d.lays)} years of real learning (normal for this money: ${y1(d.expected_lays)})<br>` +
+    `School time wasted: ${Math.round(d.waste_pct)}%<extra></extra>`;
+}
+function mapTrace(){
+  if (state.mapMode === "value") {
+    return {type:"choropleth", locations:D.map(d=>d.iso), z:D.map(d=>ST[d.status].z), zmin:0, zmax:2, showscale:false,
+      colorscale:[[0,"#e34948"],[0.333,"#e34948"],[0.334,"#c9c7bf"],[0.666,"#c9c7bf"],[0.667,"#2a78d6"],[1,"#2a78d6"]],
+      marker:{line:{color:"#fcfcfb",width:0.6}}, hovertemplate:D.map(hoverText)};
+  }
+  return {type:"choropleth", locations:D.map(d=>d.iso), z:D.map(d=>d.waste_pct), zmin:5, zmax:55,
+    colorscale:[[0,"#fdebe1"],[0.25,"#f8c3a6"],[0.5,"#f0956b"],[0.75,"#d9623a"],[1,"#9e3517"]],
+    colorbar:{title:{text:"% wasted",side:"top",font:{size:12}}, thickness:10, len:0.6, x:0.02, xanchor:"left", y:0.25, outlinewidth:0, tickfont:{size:11}},
+    marker:{line:{color:"#fcfcfb",width:0.6}}, hovertemplate:D.map(hoverText)};
+}
+function mapLegend(){
+  document.getElementById("map-legend").innerHTML = state.mapMode === "value"
+    ? `<span><i class="sw" style="background:#2a78d6"></i>More learning than its money predicts</span><span><i class="sw" style="background:#c9c7bf"></i>As expected</span><span><i class="sw" style="background:#e34948"></i>Less learning than its money predicts</span><span><i class="sw" style="background:#f7f6f2;border:1px solid var(--border)"></i>No data</span>`
+    : `<span>Share of each school year that does <b>not</b> turn into learning — darker = more wasted</span>`;
+}
+function drawMap(){
+  mapLegend();
+  Plotly.react("map", [mapTrace()], {
+    margin:{l:0,r:0,t:6,b:0}, font:FONT, paper_bgcolor:"rgba(0,0,0,0)", dragmode:false,
+    geo:{projection:{type:"natural earth"}, showframe:false, showcoastlines:false, showcountries:true, countrycolor:"#fcfcfb", landcolor:"#f7f6f2", bgcolor:"rgba(0,0,0,0)", lataxis:{range:[-58,85]}},
+    hoverlabel:{bgcolor:"#fff", bordercolor:"#e1e0d9", font:{family:FONT.family, color:"#0b0b0b", size:13}}
+  }, {displayModeBar:false, responsive:true, scrollZoom:false});
+}
+function drawScatter(){
+  const xs = D.map(d=>d.spend), lo = Math.min(...xs), hi = Math.max(...xs);
+  const lx = Array.from({length:50}, (_, i) => Math.exp(Math.log(lo) + i * (Math.log(hi) - Math.log(lo)) / 49));
+  const inRegion = d => !state.region || d.region === state.region;
+  const traces = [{type:"scatter", mode:"lines", x:lx, y:lx.map(x => S.intercept + S.slope * Math.log(x)), line:{color:"#898781", width:2, dash:"dot"}, hoverinfo:"skip", name:"Normal for this money"}];
+  Object.entries(ST).forEach(([st, cfg]) => {
+    const g = D.filter(d => d.status === st);
+    traces.push({type:"scatter", mode:"markers", name:cfg.short, x:g.map(d=>d.spend), y:g.map(d=>d.lays), customdata:g.map(d=>d.iso),
+      marker:{color:cfg.color, size:g.map(d => inRegion(d) ? 10 : 7), opacity:g.map(d => inRegion(d) ? 0.92 : 0.18), symbol:g.map(d => d.estimated ? "diamond" : "circle"), line:{color:"#fcfcfb", width:1.5}},
+      hovertemplate:g.map(hoverText)});
+  });
+  const labels = ["VNM","KEN","LBR","SWZ","IDN","USA","ZAF","NGA","SGP"].map(i => byIso[i]).filter(d => d && inRegion(d));
+  Plotly.react("scatter", traces, {
+    margin:{l:56,r:16,t:10,b:50}, font:FONT, showlegend:false, paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)", dragmode:false,
+    xaxis:{type:"log", title:{text:"Government spending per primary child (US$, adjusted for prices · log scale)", font:{size:12}}, gridcolor:"#e1e0d9", linecolor:"#c3c2b7", zeroline:false, tickvals:[50,100,300,1000,3000,10000,30000], ticktext:["$50","$100","$300","$1,000","$3,000","$10,000","$30,000"]},
+    yaxis:{title:{text:"Years of real learning", font:{size:12}}, gridcolor:"#e1e0d9", linecolor:"#c3c2b7", zeroline:false, range:[0,14]},
+    annotations:labels.map(d => ({x:Math.log10(d.spend), y:d.lays, text:d.name.replace(", Arab Rep.",""), showarrow:false, yshift:13, font:{size:11.5,color:"#0b0b0b"}})),
+    hoverlabel:{bgcolor:"#fff", bordercolor:"#e1e0d9", font:{family:FONT.family, color:"#0b0b0b", size:13}}
+  }, {displayModeBar:false, responsive:true, scrollZoom:false});
+  document.getElementById("sc-legend").innerHTML = Object.values(ST).map(c => `<span><i class="sw" style="background:${c.color};border-radius:50%"></i>${c.short}</span>`).join("") + `<span>◆ spending estimated</span><span>⋯ normal for this money</span>`;
+}
+function buildOverview(){
+  if (built.overview) return; built.overview = true;
+  drawMap(); drawScatter();
+  document.getElementById("map").on("plotly_click", e => go("#country/" + e.points[0].location));
+  document.getElementById("scatter").on("plotly_click", e => { const c = e.points[0].customdata; if (c) go("#country/" + c); });
+  document.querySelectorAll(".seg [data-mode]").forEach(b => b.addEventListener("click", () => {
+    state.mapMode = b.dataset.mode;
+    document.querySelectorAll(".seg [data-mode]").forEach(x => x.setAttribute("aria-pressed", x === b));
+    drawMap();
+  }));
+  document.getElementById("try").innerHTML = ["IDN","NGA","ZAF","VNM","USA","KEN"].filter(i => byIso[i]).map(i => `<button class="chip" data-iso="${i}">${esc(byIso[i].name)}</button>`).join("");
+  document.getElementById("try").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) go("#country/" + b.dataset.iso); });
+  const rep = D.filter(d => !d.estimated && d.spend >= 1000 && d.spend <= 2000).sort((a, b) => a.lays - b.lays);
+  const lo = rep[0], hi = rep[rep.length - 1];
+  document.getElementById("surprise").innerHTML = `${esc(lo.name)} and ${esc(hi.name)} both spend $1,000–2,000 per child. Children in ${esc(lo.name)} get <b>${y1(lo.lays)}</b> years of real learning; in ${esc(hi.name)}, <b>${y1(hi.lays)}</b>. <a href="#compare/${lo.iso}/${hi.iso}">Compare them →</a>`;
+  const regions = [...new Set(D.map(d => d.region))].sort();
+  const rc = document.getElementById("region-chips");
+  rc.innerHTML = `<button class="chip on" data-r="">All regions</button>` + regions.map(r => `<button class="chip" data-r="${esc(r)}">${esc(r.replace("Middle East, North Africa, Afghanistan & Pakistan","Middle East & N. Africa"))}</button>`).join("");
+  rc.addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; state.region = b.dataset.r; rc.querySelectorAll(".chip").forEach(x => x.classList.toggle("on", x === b)); drawScatter(); });
+}
+
+// ---------- country ----------
+function actionsFor(d){
+  const a = [];
+  if (d.status === "Getting less for its money") {
+    a.push(["Great buy", "Fix how money is used first", "Children here learn less than in countries spending the same. Give teachers structured lesson plans, matching materials and coaching: one of the most cost-effective ways to raise reading and maths."]);
+    a.push(["Evidence", "Avoid “bad buys”", "Spending more on computers or other inputs without improving teaching rarely raises learning. Check where the money goes before adding more."]);
+  } else if (d.status === "Smart spender") {
+    a.push(["Evidence", "Protect and grow this budget", "Money here already turns into learning better than its peers. Extra funding is likely to be used well: a strong case for donors and finance ministries."]);
+    a.push(["Peer learning", "Share what works", "Countries spending a similar amount can learn from here. Document and export the practices."]);
+  } else {
+    a.push(["Peer learning", "Copy what works at the same budget", d.twin_name ? `${d.twin_name} spends about the same per child but gets more learning. Study and adapt its approach.` : "This country already leads its spending group. Share its practices."]);
+    a.push(["Great buy", "Support teachers with structured lessons", "Daily lesson plans, matching materials and ongoing coaching for teachers raise foundational learning at low cost."]);
+  }
+  if ((d.lpov ?? 0) >= 50 || d.waste_pct >= 40)
+    a.push(["Great buy", "Teach by learning level, not grade", `${d.lpov ? Math.round(d.lpov) + "% of 10-year-olds can't read a simple text. " : ""}Grouping children by what they can actually do gives some of the largest gains per dollar.`]);
+  else
+    a.push(["Great buy", "Tell families what school is worth", "Clear information on the benefits, costs and quality of schooling is a very low-cost way to raise attendance and effort."]);
+  return a.slice(0, 3);
+}
+function renderCountry(iso){
+  const d = byIso[iso]; if (!d) return;
+  state.country = iso;
+  const learn = Math.round(100 - d.waste_pct), waste = 100 - learn;
+  const gap = d.gap, pos = Math.max(2, Math.min(98, 50 + gap / 4 * 50));
+  const twin = d.twin_iso ? byIso[d.twin_iso] : null;
+  const say = Math.abs(gap) < 0.05 ? "exactly what" : `<b>${y1(Math.abs(gap))} years ${gap > 0 ? "more" : "less"}</b> real learning than`;
+  document.getElementById("c-body").innerHTML = `
+    <div class="head" style="align-items:center">
+      <div>
+        <div class="c-head"><h1>${esc(d.name)}</h1>${pill(d)}${d.estimated ? '<span class="pill est">Spending estimated</span>' : ""}</div>
+        <div class="c-meta">${esc(d.region)} · ${esc(d.income)}</div>
+      </div>
+      <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap">
+        ${twin ? `<a class="btn" href="#compare/${d.iso}/${twin.iso}" style="text-decoration:none;color:inherit">Compare with ${esc(twin.name)}</a>` : ""}
+        <button class="btn primary" onclick="window.print()">Download report</button>
+      </div>
+    </div>
+
+    <div class="row g4">
+      <div class="stat"><div class="v num">${usd(d.spend)}</div><div class="l">spent per primary child a year (prices adjusted, ${esc(d.spend_years)})</div></div>
+      <div class="stat"><div class="v num">${y1(d.eyrs)} yrs</div><div class="l">a child is expected to spend in school</div></div>
+      <div class="stat"><div class="v num">${y1(d.lays)} yrs</div><div class="l">of <b>real learning</b> they actually get</div></div>
+      <div class="stat"><div class="v num">${d.lpov != null ? Math.round(d.lpov) + "%" : "—"}</div><div class="l">${d.lpov != null ? "of 10-year-olds can't read a simple text" : "reading data not available"}</div></div>
+    </div>
+
+    <div class="row g2 mt">
+      <div>
+        <h2>Waste meter</h2>
+        <p class="hint" style="font-size:14px;color:var(--ink-2)">Out of every <b>$100</b> spent, about <b>$${waste}</b> pays for school time that doesn't turn into learning.</p>
+        <div class="meter" role="img" aria-label="${learn} dollars become learning, ${waste} dollars do not"><div style="width:${learn}%;background:var(--learn)">$${learn} becomes learning</div><div style="width:${waste}%;background:var(--waste)">$${waste}</div></div>
+        ${d.money_not_learning ? `<p class="hint">That's about <b>${money(d.money_not_learning)}</b> of primary funding a year.</p>` : ""}
+      </div>
+      <div>
+        <h2>Compared with countries spending the same</h2>
+        <p class="hint" style="font-size:14px;color:var(--ink-2)">Children here get ${say} children in countries that spend about the same usually get.</p>
+        <div class="gauge" role="img" aria-label="${y1(gap)} years versus normal">
+          <div class="track"></div><div class="zero"></div>
+          <div class="dot" style="left:${pos}%;background:${ST[d.status].color}"></div>
+          <div class="ticks"><span>4 yrs less</span><span>normal for its money</span><span>4 yrs more</span></div>
+        </div>
+      </div>
+    </div>
+
+    ${twin ? `
+    <div class="twin mt">
+      <h2>Copy this country: ${esc(twin.name)}</h2>
+      <p class="hint" style="font-size:14px;color:var(--ink-2)">It spends about the same per child, yet its children get <b>${y1(d.extra_years_per_child)} more years</b> of real learning.</p>
+      <div class="vs">
+        <div><div class="who"><span class="key" style="background:var(--a)"></span>${esc(d.name)}</div><div class="big num">${usd(d.spend)} → ${y1(d.lays)} yrs</div><div class="hint">per child → years of real learning${d.lpov != null ? ` · ${Math.round(d.lpov)}% can't read` : ""}</div></div>
+        <div><div class="who"><span class="key" style="background:var(--b)"></span>${esc(twin.name)}</div><div class="big num">${usd(twin.spend)} → ${y1(twin.lays)} yrs</div><div class="hint">per child → years of real learning${twin.lpov != null ? ` · ${Math.round(twin.lpov)}% can't read` : ""}</div></div>
+      </div>
+      <div class="no-print" style="margin-top:16px">
+        <h3>What if ${esc(d.name)} closed <span id="pct" class="num">50</span>% of the gap?</h3>
+        <input type="range" id="slider" min="0" max="100" step="5" value="50" aria-label="Share of the gap closed">
+        <div class="out">
+          <div><div class="v num" id="o1"></div><div class="l">extra years of real learning for every child</div></div>
+          <div><div class="v num" id="o2"></div><div class="l">more children able to read</div></div>
+          <div><div class="v num" id="o3"></div><div class="l">of today's funding a year now producing learning, with no new money</div></div>
+        </div>
+      </div>
+    </div>` : `
+    <div class="twin mt"><h2>Top of its spending group</h2><p class="hint" style="font-size:14px;color:var(--ink-2)">No country of 2 million+ people spending about the same per child gets more learning. Others can copy ${esc(d.name)}.</p></div>`}
+
+    <h2 class="mt" style="margin-top:22px">What to do next</h2>
+    <p class="hint">From the World Bank / UNICEF “Smart Buys” review of 550+ rigorous studies</p>
+    <div class="row g3" style="margin-top:10px">${actionsFor(d).map(([t, h, p]) => `<div class="act"><div class="tag">${t}</div><h3>${h}</h3><p>${esc(p)}</p></div>`).join("")}</div>
+  `;
+  if (twin) {
+    const s = document.getElementById("slider");
+    const upd = () => {
+      const p = s.value / 100;
+      document.getElementById("pct").textContent = s.value;
+      document.getElementById("o1").textContent = "+" + (p * d.extra_years_per_child).toFixed(1);
+      document.getElementById("o2").textContent = d.extra_readers != null ? people(p * d.extra_readers) : "—";
+      document.getElementById("o3").textContent = d.pupils ? money(p * Math.max(0, twin.quality - d.quality) * d.spend_latest * d.pupils) : "—";
+    };
+    s.addEventListener("input", upd); upd();
+  }
+}
+
+// ---------- compare ----------
+const cmpA = document.getElementById("cmpA"), cmpB = document.getElementById("cmpB");
+byName.forEach(d => { cmpA.add(new Option(d.name, d.iso)); cmpB.add(new Option(d.name, d.iso)); });
+cmpA.addEventListener("change", () => go(`#compare/${cmpA.value}/${cmpB.value}`));
+cmpB.addEventListener("change", () => go(`#compare/${cmpA.value}/${cmpB.value}`));
+document.getElementById("swap").addEventListener("click", () => go(`#compare/${cmpB.value}/${cmpA.value}`));
+function renderCompare(a, b){
+  a = a || state.country; const da = byIso[a];
+  b = b || da.twin_iso || (a === "VNM" ? "IDN" : "VNM");
+  const db = byIso[b];
+  cmpA.value = a; cmpB.value = b;
+  const sameish = Math.abs(da.spend - db.spend) / Math.max(da.spend, db.spend) < 0.35;
+  const more = da.lays >= db.lays ? da : db, less = more === da ? db : da;
+  document.getElementById("cmp-say").innerHTML = sameish
+    ? `They spend about the same per child, but children in <b>${esc(more.name)}</b> get <b>${y1(more.lays - less.lays)} more years</b> of real learning.`
+    : `<b>${esc(da.spend > db.spend ? da.name : db.name)}</b> spends ${(Math.max(da.spend, db.spend) / Math.min(da.spend, db.spend)).toFixed(1)}× more per child; children in <b>${esc(more.name)}</b> get ${y1(more.lays - less.lays)} more years of real learning.`;
+  const rows = [
+    ["Spending per child", "per year, prices adjusted", d => d.spend, usd, false],
+    ["Years in school", "expected", d => d.eyrs, v => y1(v) + " yrs", false],
+    ["Years of real learning", "what children actually learn", d => d.lays, v => y1(v) + " yrs", false],
+    ["Can't read at age 10", "lower is better", d => d.lpov, v => Math.round(v) + "%", true],
+    ["Wasted per $100", "lower is better", d => 100 - Math.round(100 - d.waste_pct), v => "$" + v, true],
+    ["Learning per $1,000", "years of learning per $1,000 per child", d => d.lays_per_1000, v => y1(v), false]
+  ];
+  document.getElementById("cmp-rows").innerHTML = rows.map(([t, sub, f, fmt]) => {
+    const va = f(da), vb = f(db);
+    const max = Math.max(va ?? 0, vb ?? 0) || 1;
+    const bar = (v, c) => `<div class="bar"><div class="t"><i style="width:${v == null ? 0 : Math.max(2, v / max * 100)}%;background:${c}"></i></div><div class="val num">${v == null ? "—" : fmt(v)}</div></div>`;
+    return `<div class="cmp-row"><div class="lab"><b>${t}</b><small>${sub}</small></div><div class="bars">${bar(va, "var(--a)")}${bar(vb, "var(--b)")}</div></div>`;
+  }).join("") + `<div class="cmp-row"><div class="lab"><b>Verdict</b><small>vs countries spending the same</small></div><div class="bars"><div>${pill(da)} <span class="hint" style="margin-left:6px">${esc(da.name)}</span></div><div>${pill(db)} <span class="hint" style="margin-left:6px">${esc(db.name)}</span></div></div></div>`;
+}
+
+// ---------- rankings ----------
+const COLS = [
+  ["#", null, "r"], ["Country", "name"], ["Region", "region"], ["Spend / child", "spend", "r"],
+  ["Real learning", "lays", "r"], ["vs normal", "gap", "r"], ["Wasted per $100", "waste_pct", "r"], ["Copy this country", "twin_name"]
+];
+const rk = {sort:"gap", dir:-1, st:""};
+function buildRankings(){
+  if (!built.rankings) {
+    built.rankings = true;
+    const reg = document.getElementById("r-region"), inc = document.getElementById("r-income");
+    [...new Set(D.map(d => d.region))].sort().forEach(r => reg.add(new Option(r, r)));
+    ["Low income","Lower middle income","Upper middle income","High income"].forEach(r => inc.add(new Option(r, r)));
+    [reg, inc].forEach(el => el.addEventListener("change", drawTable));
+    document.getElementById("r-q").addEventListener("input", drawTable);
+    document.querySelectorAll("#r-status button").forEach(b => b.addEventListener("click", () => {
+      rk.st = b.dataset.st; document.querySelectorAll("#r-status button").forEach(x => x.setAttribute("aria-pressed", x === b)); drawTable();
+    }));
+    document.querySelector("#tbl tbody").addEventListener("click", e => { const tr = e.target.closest("tr"); if (tr) go("#country/" + tr.dataset.iso); });
+  }
+  drawTable();
+}
+function drawTable(){
+  const qv = document.getElementById("r-q").value.trim().toLowerCase();
+  const reg = document.getElementById("r-region").value, inc = document.getElementById("r-income").value;
+  let rows = D.filter(d => (!qv || d.name.toLowerCase().includes(qv)) && (!reg || d.region === reg) && (!inc || d.income === inc) && (!rk.st || d.status === rk.st));
+  rows.sort((a, b) => { const x = a[rk.sort], y = b[rk.sort]; if (x == null) return 1; if (y == null) return -1; return (typeof x === "string" ? x.localeCompare(y) : x - y) * rk.dir; });
+  document.querySelector("#tbl thead").innerHTML = "<tr>" + COLS.map(([t, k, c]) => `<th class="${c || ""}" ${k ? `data-k="${k}"` : ""}>${t}${k === rk.sort ? `<span class="ar">${rk.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("") + "</tr>";
+  document.querySelectorAll("#tbl th[data-k]").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k; rk.dir = rk.sort === k ? -rk.dir : (typeof D[0][k] === "string" ? 1 : -1); rk.sort = k; drawTable();
+  }));
+  document.querySelector("#tbl tbody").innerHTML = rows.map((d, i) => `<tr data-iso="${d.iso}">
+    <td class="r num" style="color:var(--muted)">${i + 1}</td>
+    <td><b>${esc(d.name)}</b>${d.estimated ? ' <span class="hint" title="Spending estimated">◆</span>' : ""}</td>
+    <td style="color:var(--ink-2)">${esc(d.region.replace("Middle East, North Africa, Afghanistan & Pakistan","Middle East & N. Africa"))}</td>
+    <td class="r num">${usd(d.spend)}</td>
+    <td class="r num">${y1(d.lays)} yrs</td>
+    <td class="r num"><span class="delta"><i class="ico ${ST[d.status].cls}"></i>${d.gap > 0 ? "+" : ""}${y1(d.gap)} yrs</span></td>
+    <td class="r num">$${Math.round(d.waste_pct)}</td>
+    <td style="color:var(--ink-2)">${d.twin_name ? esc(d.twin_name) : "—"}</td></tr>`).join("");
+  document.getElementById("r-count").textContent = `${rows.length} of ${D.length} countries`;
+}
+
+route();
+</script>
+</body>
+</html>

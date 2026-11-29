@@ -1,0 +1,15 @@
+{
+  "countries": 169,
+  "r2": 0.793,
+  "slope": 1.483,
+  "intercept": -3.435,
+  "smart": 33,
+  "expected": 104,
+  "less": 32,
+  "total_money_not_learning": 545431735752,
+  "total_extra_readers": 50721997,
+  "countries_with_twin": 155,
+  "estimated_countries": 22,
+  "primary_share_used_for_estimates": 0.361,
+  "built": "2026-11-27"
+}
